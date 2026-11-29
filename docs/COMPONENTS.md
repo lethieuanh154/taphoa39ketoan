@@ -341,6 +341,18 @@ HĐ mua vào: Nợ 156, 152, 642, 133 / Có 331
 - **Bảng "Mặt hàng cần xem"** (02/11/2026) — bảng DUY NHẤT trên trang: `ReconciliationService.reviewItems(id)` →
   `GET /runs/{id}/review`; cột Người bán, Hàng trên HĐ, ĐVT, SL, Máy gợi ý (mã master), Hệ số, Tin cậy, Lý do (mỗi lý do 1 dòng).
 
+- **Đọc mã hàng từ ledger** (26/11/2026, spec `TapHoa39KeToanBackEnd/specs/004-doi-soat-ma-hang-ledger/`): BỎ khối "Danh mục Vật tư
+  hàng hóa Vietda" (tải DM, dòng trạng thái Firestore) + khung "Rà mã HH" (2 tab, `code-panel` / `code-tabs` / `side-legend` / cột
+  `vd` `kv`) — các mục **Danh mục Vật tư hàng hóa Vietda**, **Mã cũ chưa ghép**, **Rà mã HH**, **Mã HH đã ghép**, **Màu cột** ở trên là
+  LỊCH SỬ. Thay bằng dòng "Mã hàng trong XML quy đổi" + nút **Mở trang Hàng hóa** (`/product-page`). "Hàng chưa có mã HH": gợi ý =
+  mặt hàng ledger đang dùng (hiện hệ số gợi ý khi ĐVT khác); `saveCode` = `hhHint` → đã gán đúng thì bỏ qua, mã master thuộc mặt hàng
+  khác thì báo, ĐVT lệch thì `askFactor` (điền `suggested`; Gán chung hỏi 1 lần / cặp ĐVT) → `ItemService.addMaster(hh, {masterCode,
+  masterId, kvUnit, factor})`. `run.ledger_error` → nhãn "Chưa có XML quy đổi: không đọc được danh mục hàng hóa" + khung lỗi
+  (`ledgerErrorText`). "Cập nhật bảng quy đổi" không còn ghép mã. Log `[InvoiceReconciliation]`.
+
+- 28/11/2026: ĐƯA LẠI nút **Tải danh mục Vietda** (`app-item-vietda-import`, `@defer`) + khung **Rà mã HH** 3 tab: Máy ghép (tick → `ItemService.importMasters`), Mã HH chưa ghép (gợi ý / gõ mã master, `hhHint` → hỏi hệ số → `addMaster`; mã đang thuộc HH khác → xác nhận rồi `removeMaster` trước), Mã HH đã ghép (Đáng ngờ / Dùng chung / Gán tay / Tất cả, Đổi / Sửa hệ số = `removeMaster` rồi `addMaster`, lỗi → gán lại như cũ; Bỏ gán; Tải Excel). Đọc `ReconciliationService.itemCodes()`.
+- 28/11/2026: "Tải XML quy đổi" → `ItemService.lastVietdaImport()` (ledger `GET /items/import-vietda/last`); lần "Nạp từ Vietda" gần nhất > 7 ngày / chưa nạp / còn mã khác thông tin không tick → `confirm()` nhắc nạp lại (tên trong XML lệch tên Vietda → Vietda tự tạo mã mới khi nhập); lỗi đọc ledger → không chặn, chỉ log.
+
 ## BankReconciliationHubComponent — Tiện ích "Đối soát CK" bán ra + mua vào (06/11/2026)
 
 **Path**: `components/bank-reconciliation-hub/` — route `/bank-reconciliation-page` (lazy), `?tab=mua-vao` mở tab Mua vào;
@@ -379,6 +391,7 @@ do BanHang tự ghi khi nhân viên chạy Đối soát CK có sao kê + HĐĐT 
 `GET /api/bank-reconciliation/ck-snapshots`; schema `ReconSnapshotRow` trong util mirror). Khoảng ngày = thanh chọn kỳ; báo ngày nào
 chưa có bản lưu. 2 tab, chip Tất cả / Lệch / Ghi chú lệch, ô tìm (khớp 1 khoản → hiện cả HĐ), màu dòng xanh / vàng / đỏ, Xuất Excel
 2 sheet. Ít dòng nên lọc trên trình duyệt (không qua server-table). → `TapHoa39BackEnd/docs/BANK-RECON-SNAPSHOTS.md`
+29/11/2026: CK dư trả lại khách bằng TIỀN MẶT (`refundCash`) → nền cam + nhãn **TRẢ LẠI TIỀN MẶT**, chip lọc, số đếm ở tab, cột Excel "Trả lại bằng".
 
 ## BankReconciliationPageComponent — Tiện ích "Đối soát CK" (23/10/2026)
 > 06/11/2026: nhúng trong BankReconciliationHubComponent (tab Bán ra) — `@Input() embedded`, `loadStatementFiles(files, append)`, `exportData()`.
@@ -656,6 +669,7 @@ Giống "Chuyển khoản HĐ đầu ra" nhưng HĐ là HĐ **mua vào** và ti�
 - Chi tiết: mã master đã gán (ĐVT KiotViet, hệ số, cảnh báo lệch ĐVT), ô tìm KiotViet (`ReconciliationService.searchCatalog`) → gán /
   bỏ gán, lịch sử sửa.
 - Nút "Nạp từ Vietda" → modal `<app-item-vietda-import>`. Modal / toast theo khuôn Danh mục đối tượng. Log `[ProductPage]`.
+- 28/11/2026: bộ lọc **Mã master** (Tất cả / Chưa gán / Đã gán, `masterFilter`) — lọc tại máy, áp cả lên kết quả tìm từ BE; bấm ô thống kê "Chưa gán mã master" = bật / tắt lọc Chưa gán. Mã KiotViet đã gán chỉ xem / gán / gỡ ở cửa sổ Chi tiết (👁️), cửa sổ Sửa (✏️) không có.
 
 ## ItemVietdaImportComponent — nạp DM Vietda + mã master (24/11/2026)
 

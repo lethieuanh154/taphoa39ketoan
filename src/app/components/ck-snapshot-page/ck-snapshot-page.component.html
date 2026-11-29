@@ -32,12 +32,16 @@
   } @else if (loaded) {
     <nav class="tabs">
       <button type="button" [class.active]="tab === 'multi'" (click)="setTab('multi')"><i class="fa-solid fa-layer-group"></i> CK nhiều lần ({{ countOf('multi') }})</button>
-      <button type="button" [class.active]="tab === 'excess'" (click)="setTab('excess')"><i class="fa-solid fa-money-bill-transfer"></i> CK dư ({{ countOf('excess') }})</button>
+      <button type="button" [class.active]="tab === 'excess'" (click)="setTab('excess')"><i class="fa-solid fa-money-bill-transfer"></i> CK dư ({{ countOf('excess') }})@if (cashCount) {<span class="cash-dot">{{ cashCount }} TIỀN MẶT</span>}</button>
     </nav>
     <div class="filter-chips">
       <button type="button" [class.active]="filter === ''" (click)="setFilter('')">Tất cả</button>
       <button type="button" [class.active]="filter === 'bad'" (click)="setFilter('bad')">Lệch ({{ badCount }})</button>
       <button type="button" [class.active]="filter === 'note'" (click)="setFilter('note')">Ghi chú lệch ({{ noteCount }})</button>
+      @if (tab === 'excess') {
+        <button type="button" class="cash-chip" [class.active]="filter === 'cash'" (click)="setFilter('cash')"
+          title="Nhân viên trả lại khách bằng tiền mặt — đúng ra phải chuyển khoản lại">TRẢ LẠI TIỀN MẶT ({{ cashCount }})</button>
+      }
       <span class="search"><i class="fa-solid fa-magnifying-glass"></i>
         <input type="text" [(ngModel)]="q" (ngModelChange)="rebuild()" placeholder="Mã HĐ, số HĐĐT, ghi chú, người chuyển, số tiền..."></span>
     </div>
@@ -53,7 +57,7 @@
         </thead>
         <tbody>
           @for (r of view; track $index) {
-            <tr [ngClass]="'tone-' + r.tone" [class.group-start]="r.first">
+            <tr [ngClass]="'tone-' + r.tone" [class.group-start]="r.first" [class.cash-refund]="r.refundCash">
               <td>{{ r.first ? viDate(r.day) : '' }}</td>
               <td class="code">{{ r.first ? r.code : '' }}</td>
               <td class="code" [title]="r.einvoiceStatus">{{ r.first ? r.einvoiceNo : '' }}</td>
@@ -63,7 +67,8 @@
               @if (tab === 'multi') {
                 <td>{{ r.part || '—' }}</td><td class="num">{{ vnd(r.amount) }}</td>
               } @else {
-                <td class="num">{{ vnd(r.amount || null) }}</td><td class="num">{{ vnd(r.refund) }}</td>
+                <td class="num">{{ vnd(r.amount || null) }}</td>
+                <td class="num">{{ vnd(r.refund) }}@if (r.refundCash) { <span class="cash-badge" title="Nhân viên trả lại khách bằng tiền mặt — đúng ra phải chuyển khoản lại">TRẢ LẠI TIỀN MẶT</span> }</td>
               }
               <td class="txn">@if (r.txnCode) { {{ r.txnPayer }} · {{ r.txnDate }} <small>{{ r.txnCode }}</small> } @else { — }</td>
               <td><span class="kind">{{ kindLabel[r.kind] }}</span>@if (r.hint) { <small class="hint-inline">{{ r.hint }}</small> }</td>

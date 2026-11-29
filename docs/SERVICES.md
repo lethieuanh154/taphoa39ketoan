@@ -395,8 +395,16 @@ downloadReport(id) / downloadCloneZip(id)
 catalogStatus() / refreshCatalog() / downloadCatalog()   // bảng quy đổi ĐVT KiotViet
 rerun(id): Observable<newRunId>          // chạy lại với ánh xạ mới nhất (BE dùng dữ liệu đã phân tích)
 saveMapping(id, edits: MappingEdit[])     // {key, ma_master, he_so, ma_vietda, da_kiem} → {saved, removed, skipped}
-searchCatalog(q): Observable<CatalogItem[]>   // tìm mã master: code, name, unit, units[{unit, conversion}]
+searchCatalog(q): Observable<CatalogItem[]>   // tìm mã master: code, id (masterId), name, unit, units[{unit, conversion}]
+hhMissing(id): Observable<HhMissingResult>   // mã master chưa có mã HH (theo ledger): items[{master_code, master_id, …, suggestions[{hh,
+                                         // name, unit, unit_ok, score, suggested}]}], catalog_count
+hhHint(master, hh): Observable<HhHint>  // 26/11/2026: kiểm trước khi gán → {hh, vd_unit, kv_unit, unit_ok, suggested, kv_units,
+                                         // master_code, master_id, current_hh} — không ghi; ghi = ItemService.addMaster
+hhStatus() / hhCodes(status)            // bảng ghép Firestore (chỉ đọc, đóng băng 26/11) — bước 2 "Nạp từ Vietda" trang Hàng hóa
 ```
+26/11/2026 (spec 004): bỏ `uploadOldCatalog`, `oldUnmatched`, `assignedCodes`, `downloadAssignedCodes`, `setManualCode` (API ghi
+Firestore → 410) và `CatalogStatus.codes` (refresh bảng quy đổi không ghép mã nữa). `run` có thêm `catalog_source`, `ledger_error`
+(unreachable / auth / http), `ledger_rekey`.
 
 ## BankReconciliationService — Đối soát CK (23/10/2026)
 

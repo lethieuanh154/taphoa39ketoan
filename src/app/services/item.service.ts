@@ -16,7 +16,8 @@ import {
   NewItemInput,
   UnitInput,
   VatRate,
-  VietdaImportResult
+  VietdaImportResult,
+  LastVietdaImport
 } from '../models/item.models';
 
 const LOG = '[Item]';
@@ -221,6 +222,17 @@ export class ItemService {
     return this.http.get(`${BASE}/export`, { responseType: 'blob' }).pipe(
       tap(blob => console.info(`${LOG} exportExcel: ${blob.size} byte`)),
       catchError(err => this.fail('exportExcel', err))
+    );
+  }
+
+  /** Lần "Nạp từ Vietda" gần nhất (null = chưa nạp) — nhắc nạp lại trước khi tải XML quy đổi (28/11/2026) */
+  lastVietdaImport(): Observable<LastVietdaImport | null> {
+    return this.http.get<any>(`${BASE}/import-vietda/last`).pipe(
+      map(r => r ? {
+        at: r.at, userEmail: r.user_email, rows: r.rows_total, created: r.created, updated: r.updated, diffLeft: r.diff_left
+      } : null),
+      tap(r => console.info(`${LOG} lastVietdaImport: ${r ? `${r.at}, còn ${r.diffLeft} mã khác thông tin` : 'chưa nạp lần nào'}`)),
+      catchError(err => this.fail('lastVietdaImport', err))
     );
   }
 

@@ -45,17 +45,261 @@
         <i class="fa-solid fa-download"></i> Tải JSON
       </button>
     </div>
-    <!-- 26/11/2026 (spec 004): mã hàng lấy từ danh mục hàng hóa ledger — nạp / sửa / ghép mã ở trang Hàng hóa -->
+    <!-- Mã hàng trong XML quy đổi = danh mục hàng hóa ledger. 28/11/2026: đưa lại "Tải danh mục Vietda" + "Rà mã HH" (máy ghép) -->
     <div class="row catalog">
       <span class="label">Mã hàng trong XML quy đổi</span>
       <span>Danh mục hàng hóa (mã HH / KM, ĐVT Vietda, hệ số, mã master KiotViet)</span>
-      <a class="btn" [routerLink]="['/product-page']" title="Nạp danh mục Vietda, gán / bỏ gán mã master, sửa hệ số ĐVT">
+      <button type="button" class="btn" (click)="openVietdaImport()" title="Vietda: Hệ thống > Cập nhật danh mục > Vật tư, hàng hóa > Excel">
+        <i class="fa-solid fa-file-arrow-up"></i> Tải danh mục Vietda (.xlsx)</button>
+      <button type="button" class="btn" (click)="openCodes()" [disabled]="autoLoading || unmatchedLoading || assignedLoading"
+        title="Máy ghép · Mã HH chưa ghép (gán tay) · Mã HH đã ghép (rà / đổi / bỏ gán)">
+        <i class="fa-solid" [ngClass]="autoLoading || unmatchedLoading || assignedLoading ? 'fa-spinner fa-spin' : 'fa-list-check'"></i> Rà mã HH
+      </button>
+      <a class="btn" [routerLink]="['/product-page']" title="Thêm / sửa mặt hàng, ĐVT phụ">
         <i class="fa-solid fa-boxes-stacked"></i> Mở trang Hàng hóa</a>
     </div>
-    <div class="hint indent">Máy <b>không tự tạo / tự ghép mã</b>: hàng chưa có mã được liệt kê ở kết quả đối soát (bảng "Hàng chưa
-      có mã HH" — gán mã có sẵn, hoặc thêm mặt hàng ở trang Hàng hóa), còn thiếu mã thì không tải được XML quy đổi. 1 mã HH dùng chung
-      được cho nhiều mã KiotViet (vd các vị của cùng 1 loại mì). Hàng khuyến mại (tên KiotViet có "(KM)") dùng mã KM. Mặt hàng
-      <b>ngừng dùng</b> = chưa có mã.</div>
+    <div class="hint indent">Xuất từ Vietda: Hệ thống &gt; Cập nhật danh mục &gt; Vật tư, hàng hóa &gt; Excel → <b>Tải danh mục Vietda</b>
+      (tick các dòng "Khác thông tin" để tên trong XML trùng tên Vietda). <b>Rà mã HH</b> → tab <b>Máy ghép</b>: tên trùng + ĐVT
+      Vietda = ĐVT nhỏ nhất KiotViet (tick sẵn), ĐVT khác (kiểm hệ số), tên gần giống (tự tick sau khi kiểm vị / quy cách) → <b>Ghép</b>;
+      còn lại gán tay ở "Mã HH chưa ghép" hoặc bảng "Hàng chưa có mã HH" của kết quả đối soát. 1 mã HH dùng chung được cho nhiều mã
+      KiotViet (vd các vị của cùng 1 loại mì). Hàng khuyến mại (tên KiotViet có "(KM)") dùng mã KM. Sau khi gán: <b>Đối soát</b> lại
+      thư mục XML rồi <b>Tải XML quy đổi</b>.</div>
+    @if (codesError) {
+    <div class="msg error"><i class="fa-solid fa-circle-exclamation"></i> {{ codesError }}</div>
+    }
+    @if (codeTab) {
+    <div class="code-panel fullscreen">
+    <nav class="code-tabs">
+      <button type="button" [class.active]="codeTab === 'auto'" (click)="setCodeTab('auto')">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Máy ghép @if (auto) { ({{ auto.length | number }}) }
+      </button>
+      <button type="button" [class.active]="codeTab === 'unmatched'" (click)="setCodeTab('unmatched')">
+        <i class="fa-solid fa-link-slash"></i> Mã HH chưa ghép @if (unmatched) { ({{ unmatched.length | number }}) }
+      </button>
+      <button type="button" [class.active]="codeTab === 'assigned'" (click)="setCodeTab('assigned')">
+        <i class="fa-solid fa-link"></i> Mã HH đã ghép
+        @if (assigned) { ({{ assigned.length | number }} · <span class="warn">{{ assignedCount('flagged') | number }} đáng ngờ</span>) }
+      </button>
+      <span class="spacer"></span>
+      <button type="button" (click)="closeCodes()" title="Đóng bảng"><i class="fa-solid fa-xmark"></i> Đóng</button>
+    </nav>
+    <div class="side-legend">Màu cột: <span class="side-chip vd">Vietda (kế toán, theo HĐ đầu vào)</span>
+      <span class="side-chip kv">KiotViet (cửa hàng bán)</span></div>
+
+    @if (codeTab === 'auto') {
+    @if (autoError) { <div class="msg error"><i class="fa-solid fa-circle-exclamation"></i> {{ autoError }}</div> }
+    @if (autoLoading && !auto) {
+    <div class="hint">Đang tính...</div>
+    } @else if (auto) {
+    <p class="hint">Máy ghép mã HH <b>chưa ghép đủ</b> với mã master KiotViet <b>chưa gán</b>: <b>Tên trùng, ĐVT trùng</b> (tick sẵn) ·
+      <b>ĐVT khác</b> (máy gợi ý hệ số — kiểm lại) · <b>Tên gần giống</b> (có thể khác vị / quy cách — tự tick sau khi kiểm). Hàng
+      KM không ghép mã HH. Tick → <b>Ghép</b> ghi thẳng danh mục hàng hóa; mã master đã thuộc mặt hàng khác thì bỏ qua (không đè).</p>
+    <div class="row">
+      <button type="button" class="btn small" [class.btn-primary]="autoView === 'all'" (click)="autoView = 'all'">
+        Tất cả ({{ autoCount('all') | number }})</button>
+      <button type="button" class="btn small" [class.btn-primary]="autoView === 'sure'" (click)="autoView = 'sure'">
+        Tên trùng, ĐVT trùng ({{ autoCount('sure') | number }})</button>
+      <button type="button" class="btn small" [class.btn-primary]="autoView === 'factor'" (click)="autoView = 'factor'">
+        ĐVT khác ({{ autoCount('factor') | number }})</button>
+      <button type="button" class="btn small" [class.btn-primary]="autoView === 'near'" (click)="autoView = 'near'">
+        Tên gần giống ({{ autoCount('near') | number }})</button>
+      <input type="text" class="input" [(ngModel)]="autoFilter" placeholder="Lọc mã / tên (không cần dấu)">
+      @if (autoFiltered.length > unmatchedShow) {
+      <span class="hint">hiện {{ unmatchedShow }} dòng đầu / {{ autoFiltered.length | number }} — gõ lọc để tìm</span>
+      }
+      <button type="button" class="btn btn-primary small" (click)="applyAuto()" [disabled]="autoBusy || !autoSelected.size">
+        <i class="fa-solid" [ngClass]="autoBusy ? 'fa-spinner fa-spin' : 'fa-link'"></i> Ghép {{ autoSelected.size | number }} dòng đã tick</button>
+      <button type="button" class="btn small" (click)="loadAuto()" [disabled]="autoLoading">
+        <i class="fa-solid fa-rotate" [class.fa-spin]="autoLoading"></i> Tải lại</button>
+    </div>
+    @if (autoMsg) { <div class="hint indent">{{ autoMsg }}</div> }
+    <div class="runs-wrap review-frame">
+      <table class="runs review">
+        <thead>
+          <tr>
+            <th><input type="checkbox" [ngModel]="autoAllVisibleSelected" (ngModelChange)="toggleAutoVisible($event)"
+              title="Tick / bỏ tick mọi dòng đang hiện"></th>
+            <th class="vd">Mã HH</th><th class="vd">Tên Vietda</th><th class="vd">ĐVT Vietda</th>
+            <th class="kv">Mã master</th><th class="kv">Tên KiotViet</th><th class="kv">ĐVT KiotViet</th>
+            <th title="1 ĐVT Vietda = ? ĐVT nhỏ nhất KiotViet — nhập N hoặc /N">Hệ số ĐVT</th><th>Máy đánh giá</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of autoVisible; track r.master_code) {
+          <tr>
+            <td><input type="checkbox" [ngModel]="autoSelected.has(r.master_code)" (ngModelChange)="toggleAuto(r, $event)"></td>
+            <td class="vd">{{ r.hh }}@if (r.has_masters) { <br><small title="Mã HH đã có mã master khác">đã có {{ r.has_masters }} mã</small> }</td>
+            <td class="vd wrap">{{ r.vd_name }}</td>
+            <td class="vd">{{ r.vd_unit }}</td>
+            <td class="kv">{{ r.master_code }}</td>
+            <td class="kv wrap">{{ r.kv_name }}</td>
+            <td class="kv">{{ r.kv_unit }}@if (r.kv_units) { <br><small>{{ r.kv_units }}</small> }</td>
+            <td>
+              @if (r.group === 'sure' || !r.he_so && r.group !== 'factor') { — }
+              @else {
+              <input type="text" class="input factor" [(ngModel)]="autoFactor[r.master_code]" placeholder="N hoặc /N"
+                [title]="'1 ' + r.vd_unit + ' = N ' + r.kv_unit + ' · /N: 1 ' + r.kv_unit + ' = N ' + r.vd_unit">
+              <br><small>{{ r.he_so_text }}</small>
+              }
+            </td>
+            <td [class.warn]="r.group !== 'sure'">{{ autoGroupText(r.group) }}@if (r.score) { <br><small>độ giống {{ r.score }}</small> }</td>
+          </tr>
+          } @empty {
+          <tr><td colspan="9" class="empty">Máy không còn cặp nào ghép được — gán tay ở tab "Mã HH chưa ghép".</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    }
+    } @else if (codeTab === 'unmatched') {
+    @if (unmatchedLoading && !unmatched) {
+    <div class="hint">Đang tải...</div>
+    } @else if (unmatched) {
+    <div class="row">
+      <b>{{ unmatched.length | number }}</b>&nbsp;/ {{ unmatchedTotal | number }} mã HH (đang dùng) chưa ghép mã master
+      <input type="text" class="input" [(ngModel)]="unmatchedFilter" placeholder="Lọc mã / tên / lý do">
+      @if (unmatchedFiltered.length > unmatchedShow) {
+      <span class="hint">hiện {{ unmatchedShow }} dòng đầu / {{ unmatchedFiltered.length | number }} — gõ lọc để tìm</span>
+      }
+      <button type="button" class="btn small" (click)="loadUnmatched()" [disabled]="unmatchedLoading">
+        <i class="fa-solid fa-rotate" [class.fa-spin]="unmatchedLoading"></i> Tải lại</button>
+    </div>
+    @if (assignMsg) { <div class="hint indent">{{ assignMsg }}</div> }
+    <div class="runs-wrap review-frame no-hscroll">
+      <table class="runs review unmatched">
+        <colgroup><col style="width: 9%"><col style="width: 22%"><col style="width: 7%"><col style="width: 20%"><col style="width: 42%"></colgroup>
+        <thead>
+          <tr><th class="vd">Mã HH</th><th class="vd">Tên trên Vietda</th><th class="vd">ĐVT Vietda</th><th>Lý do chưa ghép</th>
+            <th class="kv">Gán cho mã master KiotViet (bấm được nhiều mã)</th></tr>
+        </thead>
+        <tbody>
+          @for (r of unmatchedFiltered.slice(0, unmatchedShow); track r.hh) {
+          <tr>
+            <td class="vd">{{ r.hh }}</td>
+            <td class="vd">{{ r.name }}</td>
+            <td class="vd">{{ r.unit }}</td>
+            <td>{{ r.reason }}</td>
+            <td class="kv">
+              @for (s of r.suggestions; track s.master_code) {
+              <div>
+                <button type="button" class="btn small" (click)="assign(r, s)"
+                  [disabled]="assigning === r.hh || !!assignedOld[r.hh]?.includes(s.master_code)"
+                  [title]="'Điểm giống tên ' + s.score + (s.current_hh ? ' · đang thuộc ' + s.current_hh : '')">
+                  @if (assignedOld[r.hh]?.includes(s.master_code)) { <i class="fa-solid fa-check"></i> }
+                  {{ s.master_code }}</button>
+                {{ s.name }} ({{ s.unit }})
+                @if (s.current_hh) { <span class="hint">đang thuộc {{ s.current_hh }}</span> }
+                @if (!s.unit_ok) { <span class="warn" title="Bấm gán sẽ hỏi hệ số: 1 ĐVT Vietda = ? ĐVT KiotViet">ĐVT khác — sẽ hỏi hệ số</span> }
+              </div>
+              }
+              <div>
+                <input type="text" class="input" [(ngModel)]="manualMaster[r.hh]" placeholder="Mã master khác">
+                <button type="button" class="btn small" (click)="assign(r, manualMaster[r.hh] || '')" [disabled]="assigning === r.hh">Gán</button>
+              </div>
+              @if (assignedOld[r.hh]; as done) {
+              <div>
+                <span class="hint">Đã gán {{ done.length }} mã master: {{ done.join(', ') }}</span>
+                <button type="button" class="btn small" (click)="finishOld(r)">Xong</button>
+              </div>
+              }
+            </td>
+          </tr>
+          } @empty {
+          <tr><td colspan="5" class="empty">Không còn mã HH nào chưa ghép.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    }
+    } @else {
+    @if (assignedError) {
+    <div class="msg error"><i class="fa-solid fa-circle-exclamation"></i> {{ assignedError }}</div>
+    }
+    @if (assignedLoading && !assigned) {
+    <div class="hint">Đang tải...</div>
+    } @else if (assigned) {
+    <p class="hint">Dòng <b>Đáng ngờ</b>: quy cách (ml / g) khác nhau, tên khác xa, ĐVT lệch, sai loại HH / KM, mã master không
+      còn trên KiotViet, hoặc mặt hàng ngừng dùng. Máy không phân biệt được hương vị / màu — lọc theo tên để rà thêm. Ghép sai: gõ mã
+      đúng → <b>Đổi</b>, hoặc <b>Bỏ gán</b> (mã master về "chưa có mã HH"). ĐVT Vietda khác ĐVT KiotViet (vd KiotViet bán "lốc (4h)",
+      Vietda tính "Hộp") → <b>Hệ số ĐVT</b> (1 lốc = 4 hộp): XML quy đổi ghi theo ĐVT Vietda, đơn giá chia theo. Xong <b>Đối soát</b>
+      lại thư mục XML.</p>
+    @if (!assignedHasCatalog) {
+    <div class="msg error"><i class="fa-solid fa-triangle-exclamation"></i> Chưa có bảng quy đổi KiotViet trên máy chủ — không so
+      được tên KiotViet, không có cờ đáng ngờ.</div>
+    }
+    <div class="row">
+      <button type="button" class="btn small" [class.btn-primary]="assignedView === 'flagged'" (click)="assignedView = 'flagged'">
+        Đáng ngờ ({{ assignedCount('flagged') | number }})</button>
+      <button type="button" class="btn small" [class.btn-primary]="assignedView === 'shared'" (click)="assignedView = 'shared'">
+        Dùng chung mã ({{ assignedCount('shared') | number }})</button>
+      <button type="button" class="btn small" [class.btn-primary]="assignedView === 'manual'" (click)="assignedView = 'manual'">
+        Gán tay ({{ assignedCount('manual') | number }})</button>
+      <button type="button" class="btn small" [class.btn-primary]="assignedView === 'all'" (click)="assignedView = 'all'">
+        Tất cả ({{ assigned.length | number }})</button>
+      <input type="text" class="input" [(ngModel)]="assignedFilter" placeholder="Lọc mã / tên (không cần dấu)">
+      @if (assignedFiltered.length > unmatchedShow) {
+      <span class="hint">hiện {{ unmatchedShow }} dòng đầu / {{ assignedFiltered.length | number }} — gõ lọc để tìm</span>
+      }
+      <button type="button" class="btn small" (click)="downloadAssigned()" [disabled]="downloading === 'assigned'">
+        <i class="fa-solid fa-file-excel"></i> Tải Excel</button>
+      <button type="button" class="btn small" (click)="loadAssigned()" [disabled]="assignedLoading">
+        <i class="fa-solid fa-rotate" [class.fa-spin]="assignedLoading"></i> Tải lại</button>
+    </div>
+    @if (assignedMsg) { <div class="hint indent">{{ assignedMsg }}</div> }
+    <div class="runs-wrap review-frame">
+      <table class="runs review">
+        <thead>
+          <tr>
+            <th class="kv">Mã master</th><th class="kv">Tên KiotViet</th><th class="kv">ĐVT KiotViet</th>
+            <th class="vd">Mã HH</th><th class="vd">Tên Vietda</th><th class="vd">ĐVT Vietda</th>
+            <th title="1 ĐVT Vietda = ? ĐVT nhỏ nhất KiotViet (chỉ khi 2 ĐVT khác nhau)">Hệ số ĐVT</th>
+            <th>Nguồn</th><th>Cảnh báo</th><th>Đổi mã / bỏ gán</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of assignedVisible; track r.master_code + r.hh) {
+          <tr>
+            <td class="kv">{{ r.master_code }}</td>
+            <td class="kv wrap">{{ r.kv_name }}</td>
+            <td class="kv">{{ r.kv_unit }}</td>
+            <td class="vd">{{ r.hh }}@if (r.shared > 1) { <br><small title="Số mã master dùng chung mã HH này">dùng chung {{ r.shared }}</small> }</td>
+            <td class="vd wrap">{{ r.vd_name }}</td>
+            <td class="vd">{{ r.vd_unit }}</td>
+            <td>
+              {{ r.he_so_text }}
+              @if (r.he_so || hasUnitFlag(r)) {
+              <button type="button" class="btn small" (click)="changeFactor(r)" [disabled]="!!assignedBusy"
+                title="Sửa hệ số: 1 ĐVT Vietda = ? ĐVT KiotViet">{{ r.he_so ? 'Sửa' : 'Nhập hệ số' }}</button>
+              }
+            </td>
+            <td>{{ sourceText(r.source) }}</td>
+            <td class="wrap">
+              @for (f of r.flags; track f.kind) { <div class="warn">{{ f.text }}</div> }
+            </td>
+            <td>
+              <input type="text" class="input" [(ngModel)]="editHh[r.master_code]" placeholder="Mã HH đúng">
+              <button type="button" class="btn small" (click)="changeAssigned(r, editHh[r.master_code] || '')"
+                [disabled]="!!assignedBusy">Đổi</button>
+              <button type="button" class="btn small" (click)="unassign(r)" [disabled]="!!assignedBusy">Bỏ gán</button>
+            </td>
+          </tr>
+          } @empty {
+          <tr><td colspan="10" class="empty">{{ assignedView === 'flagged' ? 'Không còn dòng đáng ngờ.' : 'Không có dòng nào.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    }
+    }
+    </div>
+    }
+    @if (showVietdaImport) {
+    <div class="vd-import-overlay">
+      <div class="vd-import-box" (click)="$event.stopPropagation()">
+        @defer { <app-item-vietda-import (imported)="onVietdaImported($event)" (closed)="closeVietdaImport()"></app-item-vietda-import> } @loading { <div class="hint">Đang mở...</div> }
+      </div>
+    </div>
+    }
     @if (catalogError) {
     <div class="msg error"><i class="fa-solid fa-circle-exclamation"></i> {{ catalogError }}</div>
     }

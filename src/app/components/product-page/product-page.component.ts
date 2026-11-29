@@ -91,6 +91,8 @@ export class ProductPageComponent implements OnInit, OnDestroy {
   search = '';
   kindFilter: ItemKind | '' = '';
   statusFilter: ItemStatus | '' = '';
+  /** Lọc theo mã master KiotViet (28/11/2026): 'none' = chưa gán, 'has' = đã gán — lọc tại máy, kể cả kết quả tìm từ BE */
+  masterFilter: '' | 'none' | 'has' = '';
 
   errorMessage = '';
   successMessage = '';
@@ -133,7 +135,7 @@ export class ProductPageComponent implements OnInit, OnDestroy {
   }
 
   get hasFilter(): boolean {
-    return !!this.search.trim() || !!this.kindFilter || !!this.statusFilter;
+    return !!this.search.trim() || !!this.kindFilter || !!this.statusFilter || !!this.masterFilter;
   }
 
   get pageCount(): number {
@@ -165,9 +167,9 @@ export class ProductPageComponent implements OnInit, OnDestroy {
     ).subscribe(rows => {
       this.loading = false;
       if (!rows || !this.search.trim()) return;
-      this.items = rows;
+      this.items = rows.filter(i => this.matchMaster(i));
       this.page = 0;
-      console.info(`${LOG} tìm (gọi BE): ${rows.length} dòng`);
+      console.info(`${LOG} tìm (gọi BE): ${rows.length} dòng${this.masterFilter ? `, lọc mã master → ${this.items.length}` : ''}`);
     });
 
     this.masterSearch$.pipe(
@@ -218,12 +220,23 @@ export class ProductPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.items = this.allItems.filter(i =>
-      (!this.kindFilter || i.kind === this.kindFilter) && (!this.statusFilter || i.status === this.statusFilter));
+      (!this.kindFilter || i.kind === this.kindFilter) && (!this.statusFilter || i.status === this.statusFilter) && this.matchMaster(i));
     this.page = 0;
     console.debug(`${LOG} lọc tại máy: ${this.items.length}/${this.allItems.length}`);
   }
 
+  private matchMaster(i: Item): boolean {
+    return !this.masterFilter || (this.masterFilter === 'none' ? i.masters.length === 0 : i.masters.length > 0);
+  }
+
   onFilterChange(): void {
+    this.applyFilter();
+  }
+
+  /** Bấm ô "Chưa gán mã master" → lọc nhanh (bấm lại = bỏ lọc) */
+  toggleNoMasterFilter(): void {
+    this.masterFilter = this.masterFilter === 'none' ? '' : 'none';
+    console.info(`${LOG} lọc mã master: ${this.masterFilter || 'tất cả'}`);
     this.applyFilter();
   }
 
@@ -231,6 +244,7 @@ export class ProductPageComponent implements OnInit, OnDestroy {
     this.search = '';
     this.kindFilter = '';
     this.statusFilter = '';
+    this.masterFilter = '';
     this.applyFilter();
   }
 

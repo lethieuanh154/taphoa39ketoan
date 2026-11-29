@@ -94,6 +94,25 @@ export interface HhHint {
   master_code: string; master_id: number | null; current_hh: string;
 }
 
+/** Rà soát + máy ghép mã HH trên ledger (28/11/2026) — FastAPI CHỈ ĐỌC `/api/reconciliation/item-codes/*`, ghi = ItemService (ledger) */
+export interface CodeFlag { kind: string; text: string; }
+export interface ItemCodeAssignedRow {
+  master_code: string; master_id: number | null; ledger_master_code: string; kv_name: string; kv_unit: string; hh: string; vd_name: string; vd_unit: string;
+  he_so: number | null; he_so_text: string; source: string; shared: number; flags: CodeFlag[];
+}
+export interface ItemCodeAutoRow {
+  group: 'sure' | 'factor' | 'near'; master_code: string; master_id: number | null; kv_name: string; kv_unit: string; kv_units: string;
+  hh: string; vd_name: string; vd_unit: string; he_so: number | null; he_so_text: string; has_masters: number; score?: number;
+}
+export interface ItemCodeUnmatchedRow {
+  hh: string; name: string; unit: string; reason: string;
+  suggestions: { master_code: string; master_id: number | null; name: string; unit: string; score: number; unit_ok: boolean;
+    suggested: number | null; current_hh: string }[];
+}
+export interface ItemCodesAssigned { total: number; flagged: number; flag_kinds: Record<string, number>; has_catalog: boolean; items: ItemCodeAssignedRow[]; }
+export interface ItemCodesAuto { total: number; sure: number; factor: number; near: number; items: ItemCodeAutoRow[]; }
+export interface ItemCodesUnmatched { total_items: number; items: ItemCodeUnmatchedRow[]; }
+
 const HH_BASE = `${environment.ketoanBackendUrl}/api/vietda-codes`;
 const HH_CACHE_KEY = 'hh-codes';
 
@@ -395,6 +414,24 @@ export class ReconciliationService {
         error: e => console.warn(`${LOG} hh-hint ${hh} → ${masterCode} lỗi: ${httpErrorText(e)}`)
       })
     );
+  }
+
+  /** Rà soát / máy ghép mã HH (ledger) — assigned | unmatched | auto */
+  itemCodes(what: 'assigned'): Observable<ItemCodesAssigned>;
+  itemCodes(what: 'unmatched'): Observable<ItemCodesUnmatched>;
+  itemCodes(what: 'auto'): Observable<ItemCodesAuto>;
+  itemCodes(what: 'assigned' | 'unmatched' | 'auto'): Observable<any> {
+    const t0 = performance.now();
+    return this.http.get<any>(`${BASE}/item-codes/${what}`).pipe(
+      tap({
+        next: r => console.info(`${LOG} item-codes/${what}: ${r.items?.length ?? 0} dòng (${Math.round(performance.now() - t0)} ms)`),
+        error: e => console.warn(`${LOG} item-codes/${what} lỗi: ${httpErrorText(e)}`)
+      })
+    );
+  }
+
+  downloadItemCodesAssigned(): Promise<void> {
+    return this.download(`${BASE}/item-codes/assigned/export`, `ma_HH_da_ghep.xlsx`);
   }
 
   downloadHhMissing(id: string): Promise<void> {

@@ -2,7 +2,7 @@ import {
   parseMultiTransferNote, parseExcessTransferNote, expandInvoiceItems, reconcileByAmount, buildReconCsv,
   buildMultiTransferCsv, buildExcessTransferCsv, viStampToMinutes, readKvEInvoice, payerKey, ReconInvoice, ReconBankTxn,
   readEInvoiceBills, reconcileWithFallback, reconPairHint, EInvoiceBill, EINVOICE_AMOUNT_TOLERANCE, payerNameFromDesc, payerLabel,
-  isEInvoiceIssuePair, buildReconSnapshotDays
+  isEInvoiceIssuePair, buildReconSnapshotDays, isCashRefund
 } from './transfer-reconcile.util';
 
 const inv = (code: string, total: number, time: string, note = 'chuyển khoản'): ReconInvoice =>
@@ -77,6 +77,19 @@ describe('transfer-reconcile.util', () => {
       expect(pairs.find(p => p.txn?.code === 'T2')!.kind).toBe('bank_only');
       // ghi chú nhiều lần không bị ảnh hưởng bởi đơn vị "đồng"
       expect(parseMultiTransferNote('chuyển khoản 2 lần 45 + 12', 57000)?.parts).toEqual([45000, 12000]);
+    });
+
+    it('trả lại khách bằng TIỀN MẶT (nhân viên trả nhầm) → refundMethod cash + cờ, ghi chuyển khoản → transfer (29/11/2026)', () => {
+      expect(parseExcessTransferNote('chuyển khoản dư 899, trả lại khách 2 tiền mặt', 897000))
+        .toEqual({ transferred: 899000, refund: 2000, status: 'ok', refundMethod: 'cash' });
+      expect(parseExcessTransferNote('chuyển khoản dư 50 trả lại 3 tm', 47000)?.refundMethod).toBe('cash');
+      expect(parseExcessTransferNote('ck dư 500k trả khách 3k bằng chuyển khoản', 497000)?.refundMethod).toBe('transfer');
+      expect(parseExcessTransferNote('chuyển khoản dư 990, trả lại khách 891', 99000)?.refundMethod).toBeUndefined();
+      const pairs = reconcileByAmount(expandInvoiceItems([inv('HD1', 897000, '29/11/2026 10:00:00', 'chuyển khoản dư 899, trả lại khách 2 tiền mặt')]),
+        [txn('T1', 899000, '29/11/2026 09:58:00')]);
+      expect(isCashRefund(pairs[0])).toBeTrue();
+      expect(reconPairHint(pairs[0])).toContain('TRẢ LẠI TIỀN MẶT 2.000 ₫');
+      expect(buildReconSnapshotDays(pairs, '2026-11-29', '2026-11-29')[0].excess[0].refundCash).toBeTrue();
     });
 
     it('không có chữ "dư" nhưng đúng cấu trúc "chuyển khoản X, trả lại khách Y"', () => {

@@ -44,7 +44,8 @@
       <div class="stat-icon">🎁</div>
       <div class="stat-content"><span class="stat-label">Hàng KM</span><span class="stat-value">{{ stats.promo }}</span></div>
     </div>
-    <div class="stat-card card-goods">
+    <div class="stat-card card-goods stat-click" [class.stat-active]="masterFilter === 'none'" (click)="toggleNoMasterFilter()"
+      title="Bấm để lọc mặt hàng chưa gán mã master KiotViet (bấm lại để bỏ lọc)">
       <div class="stat-icon">🔗</div>
       <div class="stat-content"><span class="stat-label">Chưa gán mã master</span><span class="stat-value">{{ stats.noMaster }}</span></div>
     </div>
@@ -69,6 +70,14 @@
           <option value="">Tất cả</option>
           <option value="ACTIVE">Đang dùng</option>
           <option value="INACTIVE">Ngừng dùng</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Mã master</label>
+        <select [(ngModel)]="masterFilter" (ngModelChange)="onFilterChange()">
+          <option value="">Tất cả</option>
+          <option value="none">Chưa gán</option>
+          <option value="has">Đã gán</option>
         </select>
       </div>
       @if (hasFilter) { <button class="btn btn-secondary btn-sm" (click)="clearSearch()">Xóa lọc</button> }

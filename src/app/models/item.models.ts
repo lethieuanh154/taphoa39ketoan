@@ -89,6 +89,16 @@ export interface ItemPatch {
 
 export type ItemHistoryEntry = AccountHistoryEntry;
 
+/** Lần "Nạp từ Vietda" (ghi thật) gần nhất — ledger `GET /items/import-vietda/last` (28/11/2026) */
+export interface LastVietdaImport {
+  at: string;          // ISO UTC
+  userEmail: string;
+  rows: number;
+  created: number;
+  updated: number;
+  diffLeft: number;    // mã khác thông tin KHÔNG cập nhật (không tick) → tên có thể vẫn lệch Vietda
+}
+
 /** Kết quả nạp DM Vietda (xem trước / ghi) */
 export interface VietdaImportResult {
   dryRun: boolean;

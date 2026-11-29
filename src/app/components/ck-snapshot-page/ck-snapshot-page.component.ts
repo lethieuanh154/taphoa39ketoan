@@ -15,7 +15,7 @@ import { TableLoadingComponent } from '../shared/table-loading/table-loading.com
 
 const LOG = '[CkSnapshotPage]';
 type Tab = 'multi' | 'excess';
-type Filter = '' | 'bad' | 'note';
+type Filter = '' | 'bad' | 'note' | 'cash';
 
 interface ViewRow extends ReconSnapshotRow {
   day: string;
@@ -109,6 +109,7 @@ export class CkSnapshotPageComponent {
     let rows = this.tab === 'multi' ? this.multi : this.excess;
     if (this.filter === 'bad') rows = rows.filter(r => r.tone === 'bad');
     else if (this.filter === 'note') rows = rows.filter(r => !r.noteOk);
+    else if (this.filter === 'cash') rows = rows.filter(r => r.refundCash);
     if (q) {
       // HĐ nhiều lần: khớp 1 khoản thì hiện cả HĐ
       const hit = new Set(rows.filter(r => [r.code, r.einvoiceNo, r.note, r.txnPayer, r.txnCode, r.txnDate, r.total, r.amount, r.hint]
@@ -131,6 +132,8 @@ export class CkSnapshotPageComponent {
   }
   get badCount(): number { return (this.tab === 'multi' ? this.multi : this.excess).filter(r => r.tone === 'bad').length; }
   get noteCount(): number { return (this.tab === 'multi' ? this.multi : this.excess).filter(r => !r.noteOk).length; }
+  /** CK dư trả lại khách bằng TIỀN MẶT (29/11/2026; bản lưu cũ không có trường này = không) */
+  get cashCount(): number { return this.excess.filter(r => r.refundCash).length; }
 
   get savedRange(): string {
     const at = this.days.map(d => d.savedAt).sort();
@@ -146,13 +149,13 @@ export class CkSnapshotPageComponent {
     const name = `ck-nhieu-lan-ck-du_${this.from}_${this.to}.xlsx`;
     const sheet = (title: string, rows: ViewRow[], multi: boolean) => {
       const header = ['Ngày bán', 'Mã HĐ', 'Ký hiệu', 'Số HĐĐT', 'Giờ HĐ', 'Tổng HĐ', 'Ghi chú', 'Tình trạng ghi chú',
-        ...(multi ? ['Khoản', 'Số tiền khoản'] : ['Khách chuyển', 'Trả lại khách']),
+        ...(multi ? ['Khoản', 'Số tiền khoản'] : ['Khách chuyển', 'Trả lại khách', 'Trả lại bằng']),
         'Trạng thái khớp', 'Giờ GD', 'Người chuyển', 'Mã GD', 'Gợi ý'];
       return {
         name: title, header, emphasisCols: [header.indexOf('Trạng thái khớp'), header.indexOf('Tình trạng ghi chú')],
         tones: rows.map(r => r.tone as XlsxTone),
         rows: rows.map(r => [this.viDate(r.day), r.code, r.einvoiceSerial, r.einvoiceNo, r.time, r.total, r.note, r.noteStatus,
-          ...(multi ? [r.part, r.amount] : [r.amount || '', r.refund ?? '']),
+          ...(multi ? [r.part, r.amount] : [r.amount || '', r.refund ?? '', r.refundCash ? 'TIỀN MẶT' : '']),
           RECON_KIND_LABEL[r.kind], r.txnDate, r.txnPayer, r.txnCode, r.hint] as XlsxCell[]),
       };
     };

@@ -194,3 +194,7 @@
 .hit:hover { background: #f5f3ff; }
 .pick-box { margin-top: 10px; padding: 10px; background: #f5f3ff; border-radius: 8px; }
 
+/* ô thống kê bấm được để lọc (28/11/2026) */
+.stat-click { cursor: pointer; transition: box-shadow 0.2s ease; }
+.stat-click:hover { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
+.stat-active { outline: 2px solid #f59e0b; }

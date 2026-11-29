@@ -220,6 +220,11 @@ export interface ExcessTransferNote {
   transferred: number;     // số tiền khách chuyển thật (VND) — 0 nếu không đọc được
   refund: number | null;   // số tiền trả lại khách (VND) — null nếu không đọc được
   status: NoteStatus;      // 'ok' | 'sum_mismatch' | 'unparsed'
+  /**
+   * Cách trả lại khách GHI trong ghi chú sau chữ "trả" (29/11/2026): "trả lại khách 2 tiền mặt" / "… 3 tm" → 'cash' (nhân viên trả
+   * NHẦM bằng tiền mặt — đúng ra phải chuyển khoản lại) · "… bằng chuyển khoản" / "ck" → 'transfer'. Không ghi → không có trường này.
+   */
+  refundMethod?: 'cash' | 'transfer';
 }
 
 export interface ReconItem {
@@ -364,7 +369,14 @@ export function parseExcessTransferNote(note: string, total: number): ExcessTran
     transferred = allThousand(sent);
     refund = allThousand(back);
   }
-  return { transferred, refund, status: transferred - refund === total ? 'ok' : 'sum_mismatch' };
+  const after = rest.join(' ');
+  const refundMethod = /\btien\s*mat\b|\btm\b/.test(after) ? 'cash' : /chuyen\s*khoan|\bck\b/.test(after) ? 'transfer' : undefined;
+  return { transferred, refund, status: transferred - refund === total ? 'ok' : 'sum_mismatch', ...(refundMethod ? { refundMethod } : {}) };
+}
+
+/** HĐ CK dư mà ghi chú ghi trả lại khách bằng TIỀN MẶT (29/11/2026) — tô màu riêng ở BanHang / KeToan */
+export function isCashRefund(p: ReconPair): boolean {
+  return p.item?.excess?.refundMethod === 'cash';
 }
 
 /**
@@ -665,6 +677,9 @@ export function pairFlags(p: ReconPair): string[] {
   if (p.item?.invoice.einvoiceRelated) flags.push(p.item.invoice.einvoiceRelated);
   if (p.amountDiff) flags.push(`lệch tiền lẻ ${p.amountDiff > 0 ? '+' : '−'}${Math.abs(p.amountDiff).toLocaleString('vi-VN')} ₫`);
   if (p.txn && p.item?.invoice.paymentMethod === 'TM') flags.push('HĐĐT ghi Tiền mặt');
+  if (isCashRefund(p)) {
+    flags.push(`TRẢ LẠI TIỀN MẶT ${(p.item!.excess!.refund ?? 0).toLocaleString('vi-VN')} ₫ — đúng ra phải chuyển khoản lại cho khách`);
+  }
   return flags;
 }
 
@@ -862,6 +877,7 @@ export interface ReconSnapshotRow {
   part: string;            // CK nhiều lần: "1/2"; CK dư: ''
   amount: number;          // CK nhiều lần: số tiền khoản; CK dư: số khách chuyển
   refund: number | null;   // CK dư: số trả lại khách
+  refundCash: boolean;     // CK dư: ghi chú ghi trả lại bằng TIỀN MẶT (29/11/2026)
   kind: ReconKind;
   txnDate: string;         // GD khớp ('' nếu không có)
   txnPayer: string;
@@ -889,7 +905,7 @@ function snapshotRow(p: ReconPair, excess: boolean): ReconSnapshotRow {
     code: inv.code, einvoiceSerial: inv.einvoiceSerial || '', einvoiceNo: inv.einvoiceNumber || '', einvoiceStatus: inv.einvoiceStatus || '',
     time: inv.time, total: inv.total, note: inv.note, noteStatus: status ? NOTE_STATUS_LABEL[status] : '', noteOk: status === 'ok',
     part: !excess && it.partCount > 1 ? `${it.partIndex}/${it.partCount}` : '',
-    amount: excess ? it.excess!.transferred : it.amount, refund: excess ? it.excess!.refund : null,
+    amount: excess ? it.excess!.transferred : it.amount, refund: excess ? it.excess!.refund : null, refundCash: isCashRefund(p),
     kind: p.kind, txnDate: p.txn?.date || '', txnPayer: p.txn ? payerLabel(p.txn) : '', txnCode: p.txn?.code || '', hint: reconPairHint(p),
   };
 }
